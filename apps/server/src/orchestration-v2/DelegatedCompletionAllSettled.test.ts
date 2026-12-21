@@ -441,6 +441,9 @@ it.effect("all_settled waits for grandchild delegated work before waking the par
     yield* Fiber.join(wakeCreated);
 
     const afterAll = yield* getProj();
+    const persistedA = afterAll.subagents.find((s) => s.id === taskA.id);
+    assert.equal(persistedA?.completionWake, "always");
+    assert.equal(persistedA?.completionWakeBatch, "all_settled");
     const wakeMessages = afterAll.messages.filter((m) => m.delegatedCompletion !== undefined);
     assert.equal(wakeMessages.length, 1);
     assert.include(wakeMessages[0]!.delegatedCompletion!.taskIds, taskA.id);

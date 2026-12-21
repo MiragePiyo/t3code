@@ -1860,9 +1860,30 @@ const decodeRunAttemptPayload = Schema.decodeUnknownEffect(
 const decodeNodePayload = Schema.decodeUnknownEffect(
   Schema.fromJsonString(OrchestrationV2ExecutionNodeJsonSchema),
 );
-const decodeSubagentPayload = Schema.decodeUnknownEffect(
+const decodeSubagentPayloadSchema = Schema.decodeUnknownEffect(
   Schema.fromJsonString(OrchestrationV2SubagentJsonSchema),
 );
+// Migrate pre-compat rows that persisted `completionWake: "all_settled"` directly.
+const normalizeLegacySubagentPayloadJson = (payloadJson: unknown): unknown => {
+  if (typeof payloadJson !== "string" || !payloadJson.includes('"all_settled"')) {
+    return payloadJson;
+  }
+  try {
+    const parsed = JSON.parse(payloadJson) as Record<string, unknown>;
+    if (parsed !== null && typeof parsed === "object" && parsed.completionWake === "all_settled") {
+      return JSON.stringify({
+        ...parsed,
+        completionWake: "always",
+        completionWakeBatch: "all_settled",
+      });
+    }
+  } catch {
+    return payloadJson;
+  }
+  return payloadJson;
+};
+const decodeSubagentPayload = (payloadJson: unknown) =>
+  decodeSubagentPayloadSchema(normalizeLegacySubagentPayloadJson(payloadJson));
 const decodeProviderSessionPayload = Schema.decodeUnknownEffect(
   Schema.fromJsonString(OrchestrationV2ProviderSessionJsonSchema),
 );

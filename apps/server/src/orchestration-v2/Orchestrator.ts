@@ -2396,12 +2396,29 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         !isTerminalDelegatedTaskStatus(candidate.status),
     );
 
+  const effectiveCompletionWake = (
+    task: Pick<OrchestrationV2Subagent, "completionWake" | "completionWakeBatch">,
+  ): "always" | "settled_only" | "all_settled" =>
+    task.completionWakeBatch === "all_settled"
+      ? "all_settled"
+      : (task.completionWake ?? "settled_only");
+
+  const subagentCompletionWakeFields = (
+    wake: "always" | "settled_only" | "all_settled" | undefined,
+  ): Pick<OrchestrationV2Subagent, "completionWake" | "completionWakeBatch"> => {
+    if (wake === undefined) return {};
+    if (wake === "all_settled") {
+      return { completionWake: "always", completionWakeBatch: "all_settled" };
+    }
+    return { completionWake: wake };
+  };
+
   const isDelegatedTaskEligibleForWake = (
-    task: Pick<OrchestrationV2Subagent, "completionWake">,
+    task: Pick<OrchestrationV2Subagent, "completionWake" | "completionWakeBatch">,
     parentIsLive: boolean,
     hasActiveSiblings: boolean,
   ): boolean => {
-    const wake = task.completionWake ?? "settled_only";
+    const wake = effectiveCompletionWake(task);
     if (wake === "always") return true;
     if (wake === "all_settled") return !parentIsLive && !hasActiveSiblings;
     return !parentIsLive;
@@ -2467,7 +2484,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         runIds: task.runId === null ? [] : [task.runId],
       });
       const delivery = parentRun?.delegatedCompletion?.delivery;
-      const needsAllSiblings = task.completionWake === "all_settled" && parentRun !== undefined;
+      const needsAllSiblings =
+        effectiveCompletionWake(task) === "all_settled" && parentRun !== undefined;
       if (delivery == null) {
         if (!needsAllSiblings) {
           return { thread, parentRun, runs: [], messages: [], subagents: [] };
@@ -4499,7 +4517,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
               (candidate) =>
                 candidate.origin === "app_owned" &&
                 candidate.runId === parentRun.id &&
-                candidate.completionWake === "all_settled" &&
+                effectiveCompletionWake(candidate) === "all_settled" &&
                 candidate.completionDelivery?.state === "pending" &&
                 isTerminalDelegatedTaskStatus(candidate.status),
             )
@@ -9104,10 +9122,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       // Steering refuses a command, so a notice that reads like one stays queued.
       !isSlashCommand(command) &&
       (delegatedCompletion !== undefined
-        ? delegatedCompletion.taskIds.every(
-            (id) =>
-              projection.subagents.find((task) => task.id === id)?.completionWake === "always",
-          )
+        ? delegatedCompletion.taskIds.every((id) => {
+            const task = projection.subagents.find((candidate) => candidate.id === id);
+            return task !== undefined && effectiveCompletionWake(task) === "always";
+          })
         : noticeKind === "delegated_task" || goalNotice)
     ) {
       const active = projection.runs.find((run) => run.status === "running");
@@ -11471,7 +11489,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         title: command.title ?? null,
         model: command.modelSelection.model,
         modelSelection: command.modelSelection,
-        ...(command.completionWake === undefined ? {} : { completionWake: command.completionWake }),
+        ...subagentCompletionWakeFields(command.completionWake),
         status: "running",
         result: null,
         startedAt: now,
@@ -12152,7 +12170,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         title: command.title ?? null,
         model: command.modelSelection.model,
         modelSelection: command.modelSelection,
-        ...(command.completionWake === undefined ? {} : { completionWake: command.completionWake }),
+        ...subagentCompletionWakeFields(command.completionWake),
         status,
         result: null,
         startedAt: now,
@@ -12534,7 +12552,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         cause: `Delegated task ${command.taskId} is not an app-owned task of thread ${command.parentThreadId}.`,
       });
     }
-    if (task.completionWake === command.completionWake) {
+    if (effectiveCompletionWake(task) === command.completionWake) {
       return yield* new OrchestratorDispatchError({
         commandId: command.commandId,
         commandType: command.type,
@@ -12543,9 +12561,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     }
     const now = yield* DateTime.now;
     const emitEvent = emit(events, command);
+    const { completionWakeBatch: _previousCompletionWakeBatch, ...taskWithoutBatch } = task;
     const updatedTask: OrchestrationV2Subagent = {
-      ...task,
-      completionWake: command.completionWake,
+      ...taskWithoutBatch,
+      ...subagentCompletionWakeFields(command.completionWake),
       updatedAt: now,
     };
     // Finalization already offered for ended parent runs; another offer would duplicate the wake.
@@ -17256,7 +17275,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       };
     }
     // settled_only relies on a blocking wait that ends with the spawning turn; later results need another delivery path.
-    const completionWake = input.task.completionWake ?? "settled_only";
+    const completionWake = effectiveCompletionWake(input.task);
     const parentIsLive = hasLiveRun({ runs: [input.parentRun] });
     if (completionWake === "settled_only" && parentIsLive) {
       return {
@@ -18153,7 +18172,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         (task) =>
           task.origin === "app_owned" &&
           task.runId === parentRun.id &&
-          task.completionWake === "all_settled" &&
+          effectiveCompletionWake(task) === "all_settled" &&
           task.completionDelivery?.state === "pending" &&
           isTerminalDelegatedTaskStatus(task.status),
       );

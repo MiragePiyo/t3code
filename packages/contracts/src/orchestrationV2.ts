@@ -1184,7 +1184,9 @@ export const OrchestrationV2Subagent = Schema.Struct({
   model: Schema.NullOr(Schema.String),
   modelSelection: Schema.optional(ModelSelection),
   executedModel: Schema.optional(Schema.String),
-  completionWake: Schema.optional(Schema.Literals(["always", "settled_only", "all_settled"])),
+  completionWake: Schema.optional(Schema.Literals(["always", "settled_only"])),
+  // Kept separate from `completionWake` so stock clients decoding the original enum stay wire-compatible.
+  completionWakeBatch: Schema.optional(Schema.Literal("all_settled")),
   completionDelivery: Schema.optional(OrchestrationV2DelegatedCompletionTaskDelivery),
   // The run whose unfinished task was cancelled, committed with its Stop.
   cancelledRunId: Schema.optional(RunId),
