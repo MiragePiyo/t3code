@@ -211,6 +211,12 @@ export const OrchestratorMcpDelegateTaskInput = Schema.Struct({
         "Default 'async'. 'wait' only if this turn needs the result. A question or approval ends the wait.",
     }),
   ),
+  completionWake: Schema.optional(
+    Schema.Literals(["always", "all_settled"]).annotate({
+      description:
+        "Async mode only. Default 'always' wakes the parent on each child completion. 'all_settled' holds completion wakes until the parent turn ends and all sibling delegates from the same parent run finish, then wakes once with all results.",
+    }),
+  ),
   timeoutMs: Schema.optional(Schema.Finite).annotate({
     description: "Mode 'wait' only. At most 45 s. A timeout does not cancel the child.",
   }),

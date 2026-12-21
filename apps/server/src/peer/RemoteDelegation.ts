@@ -426,7 +426,8 @@ const make = Effect.gen(function* () {
           driver: ProviderDriverKind.make("remote"),
           modelSelection: launched.modelSelection,
           remoteChild,
-          completionWake: input.mode === "wait" ? "settled_only" : "always",
+          completionWake:
+            input.mode === "wait" ? "settled_only" : (input.completionWake ?? "always"),
         })
         .pipe(
           // The cause goes to the log; the caller learns only that recording failed.

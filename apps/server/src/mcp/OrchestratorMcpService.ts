@@ -3499,10 +3499,12 @@ const make = Effect.gen(function* () {
               runtimeMode,
               interactionMode,
               ...(workspaceStrategy === undefined ? {} : { workspaceStrategy }),
-              // Async delegations wake the parent on every child terminal; wait
-              // delegations deliver through the blocking tool call until `awaitTask`
+              // Async delegations wake the parent on every child terminal by default,
+              // or hold until all sibling delegates settle when `all_settled` is requested;
+              // wait delegations deliver through the blocking tool call until `awaitTask`
               // gives up the wait (timeout, cancelled call) and upgrades the wake.
-              completionWake: input.mode === "wait" ? "settled_only" : "always",
+              completionWake:
+                input.mode === "wait" ? "settled_only" : (input.completionWake ?? "always"),
             })
             .pipe(
               Effect.mapError((error) =>
